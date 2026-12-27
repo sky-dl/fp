@@ -1,0 +1,60 @@
+name: fetch-construction
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check secrets
+        env:
+          CONSTRUCTION_API_URL: ${{ secrets.CONSTRUCTION_API_URL }}
+          CONSTRUCTION_API_TOKEN: ${{ secrets.CONSTRUCTION_API_TOKEN }}
+        run: |
+          missing=0
+          if [ -z "$CONSTRUCTION_API_URL" ]; then echo "missing secret: CONSTRUCTION_API_URL"; missing=1; fi
+          if [ -z "$CONSTRUCTION_API_TOKEN" ]; then echo "missing secret: CONSTRUCTION_API_TOKEN"; missing=1; fi
+          if [ "$missing" = "1" ]; then echo "fail-closed: configure repository secrets first"; exit 1; fi
+          echo "secrets present"
+
+      - name: Fetch construction values
+        env:
+          CONSTRUCTION_API_URL: ${{ secrets.CONSTRUCTION_API_URL }}
+          CONSTRUCTION_API_TOKEN: ${{ secrets.CONSTRUCTION_API_TOKEN }}
+        run: |
+          echo "::add-mask::$CONSTRUCTION_API_TOKEN"
+          code=$(curl -sS -o /tmp/resp.bin -w '%{http_code}' \
+            -H "Authorization: Bearer $CONSTRUCTION_API_TOKEN" \
+            -H "Accept: application/json" \
+            "$CONSTRUCTION_API_URL")
+          echo "http_status=$code"
+          size=$(stat -c%s /tmp/resp.bin)
+          echo "response_bytes=$size"
+          echo "response_sha256=$(sha256sum /tmp/resp.bin | cut -d' ' -f1)"
+          python3 - <<'PY'
+          import json
+          try:
+              with open('/tmp/resp.bin','rb') as f:
+                  data=json.load(f)
+          except Exception as e:
+              print('json_parse=failed')
+              raise SystemExit(0)
+          def keys(obj,prefix=''):
+              out=[]
+              if isinstance(obj,dict):
+                  for k,v in obj.items():
+                      out.append(prefix+str(k))
+                      out+=keys(v,prefix+str(k)+'.')
+              elif isinstance(obj,list) and obj:
+                  out+=keys(obj[0],prefix+'[].')
+              return out
+          print('field_names:')
+          for k in keys(data):
+              print(' -',k)
+          PY
+          rm -f /tmp/resp.bin
+          if [ "$code" != "200" ]; then echo "fetch failed"; exit 1; fi
