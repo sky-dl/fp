@@ -1,0 +1,28 @@
+name: heart
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        required: true
+        type: choice
+        options: [room_receive, room_send, friend_send]
+      channel:
+        required: true
+        type: string
+concurrency:
+  group: ${{ github.workflow }}-${{ github.run_id }}
+  cancel-in-progress: false
+jobs:
+  heart:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Fetch construction values
+        env:
+          API_URL: ${{ secrets.CONSTRUCTION_API_URL }}
+          API_TOKEN: ${{ secrets.CONSTRUCTION_API_TOKEN }}
+        run: |
+          if [ -z "$API_URL" ] || [ -z "$API_TOKEN" ]; then echo "secrets missing"; exit 1; fi
+          code=$(curl -s -o /tmp/values.json -w '%{http_code}' -H "Authorization: Bearer $API_TOKEN" "$API_URL")
+          echo "action=${{ inputs.action }} channel=${{ inputs.channel }} status=$code bytes=$(wc -c </tmp/values.json) sha256=$(sha256sum /tmp/values.json | cut -d' ' -f1)"
+          test "$code" = "200"
