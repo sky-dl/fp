@@ -1,0 +1,28 @@
+name: reduction
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        required: true
+        type: string
+      count:
+        required: true
+        type: string
+concurrency:
+  group: ${{ github.workflow }}-${{ github.run_id }}
+  cancel-in-progress: false
+jobs:
+  reduction:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Reduction task placeholder
+        env:
+          CHANNEL: ${{ inputs.channel }}
+          COUNT: ${{ inputs.count }}
+          API_URL: ${{ secrets.CONSTRUCTION_API_URL }}
+          API_TOKEN: ${{ secrets.CONSTRUCTION_API_TOKEN }}
+        run: |
+          echo "channel=$CHANNEL count=$COUNT"
+          code=$(curl -s -o /tmp/values.json -w '%{http_code}' -H "Authorization: Bearer $API_TOKEN" "$API_URL")
+          echo "construction api http=$code bytes=$(wc -c < /tmp/values.json)"
+          sha256sum /tmp/values.json
